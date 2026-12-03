@@ -15,6 +15,14 @@ DOS=0
 # set path of HX if DOS=1.
 # The HXDEV package must be installed.
 HXDIR=\hx
+# set to 1 if using stock wlink from Open Watcom package
+WLINK=0
+
+!if $(WLINK)
+LD=wlink
+!else
+LD=jwlink
+!endif
 
 !ifndef DEBUG
 DEBUG=0
@@ -192,7 +200,7 @@ $(outd_wres):
 	@if not exist $(outd_wres) mkdir $(outd_wres)
 
 $(OUTD)/JWlink.exe : $(comp_objs_exe) $(xlibs)
-	@jwlink $(lflagsd) format windows pe runtime console $(extra_l_flags) @<<
+	@$(LD) $(lflagsd) format windows pe runtime console $(extra_l_flags) @<<
 libpath $(WATCOM)\lib386\nt;$(WATCOM)\lib386
 file { $(common_objs) }
 name $@
@@ -206,7 +214,7 @@ segment CONST2 readonly
 <<
 
 $(OUTD)/JWlinkd.exe : $(comp_objs_exe) $(xlibs)
-	@jwlink $(lflagsd) format windows pe hx runtime console $(extra_l_flags) @<<
+	@$(LD) $(lflagsd) format windows pe hx runtime console $(extra_l_flags) @<<
 Libpath $(WATCOM)\lib386\nt;$(WATCOM)\lib386
 Libpath $(HXDIR)\Lib
 file { $(common_objs) }
