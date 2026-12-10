@@ -4,6 +4,8 @@
    -  if jwlink binary was created on systems where type long is 64-bit,
       FORMAT DOS COM created a binary with 256 bytes "prefix" included.
    -  cmdline in Linux increased to max 10k.
+   -  fixed: relocations of input modules in COFF format were restricted to
+      0xffff entries.
 
    changes v2.0, 03/2026:
 

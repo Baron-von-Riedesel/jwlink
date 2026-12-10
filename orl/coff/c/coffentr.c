@@ -248,6 +248,7 @@ orl_return COFFENTRY CoffSecQueryReloc( coff_sec_handle coff_sec_hnd, coff_sec_o
     reloc_sec_hnd = coff_sec_hnd->assoc.normal.reloc_sec;
     if( reloc_sec_hnd == NULL ) return( ORL_FALSE );
     if( reloc_sec_hnd->assoc.reloc.relocs == NULL ) {
+        DEBUG(( DBG_OLD, "CoffSecQueryReloc: calling CoffCreateRelocs"));
         return_val = CoffCreateRelocs( coff_sec_hnd, reloc_sec_hnd );
         if( return_val != ORL_OKAY ) return( return_val );
     }
@@ -298,6 +299,7 @@ orl_return COFFENTRY CoffSecScanReloc( coff_sec_handle coff_sec_hnd, orl_reloc_r
     reloc_sec_hnd = coff_sec_hnd->assoc.normal.reloc_sec;
     if( reloc_sec_hnd == NULL ) return( ORL_FALSE );
     if( reloc_sec_hnd->assoc.reloc.relocs == NULL ) {
+        DEBUG(( DBG_OLD, "CoffSecScanReloc: calling CoffCreateRelocs"));
         return_val = CoffCreateRelocs( coff_sec_hnd, reloc_sec_hnd );
         if( return_val != ORL_OKAY ) return( return_val );
     }
@@ -319,6 +321,7 @@ orl_return COFFENTRY CoffRelocSecScan( coff_sec_handle coff_sec_hnd, orl_reloc_r
 
     if( coff_sec_hnd->type != ORL_SEC_TYPE_RELOCS ) return( ORL_ERROR );
     if( coff_sec_hnd->assoc.reloc.relocs == NULL ) {
+        DEBUG(( DBG_OLD, "CoffRelocSecScan: calling CoffCreateRelocs"));
         return_val = CoffCreateRelocs( coff_sec_hnd->assoc.reloc.orig_sec, coff_sec_hnd );
         if( return_val != ORL_OKAY ) return( return_val );
     }

@@ -242,6 +242,89 @@ static void free_coff_sec_handles( coff_file_handle coff_file_hnd,
     _ClientFree( coff_file_hnd, coff_file_hnd->orig_sec_hnd );
 }
 
+/*
+ * helper function to compute the number of relocation
+ * records in a coff section, accounting for the possiblity
+ * of using the overflow mechanism.
+ **/
+static orl_return get_coff_reloc_section_info(
+    coff_file_handle coff_file_hnd,
+    const coff_section_header *s_hdr,
+    orl_file_offset *reloc_offset,
+    orl_sec_size *reloc_size )
+/**********************************************************************/
+{
+    coff_reloc          overflow_reloc;
+    orl_file_offset     old_pos;
+    orl_file_offset     new_pos;
+    uint_32             reloc_count;
+    void                *read_result;
+
+    /*
+     * An extended relocation count is valid only when the 16-bit
+     * section-header field contains the overflow sentinel.
+     */
+    if( s_hdr->num_relocs != 0xffffU ) {
+        return( ORL_ERROR );
+    }
+
+    /*
+     * Save the ORL client file position, read the synthetic first
+     * relocation, and restore the file position.
+     *
+     * Adjust these calls to match the precise _ClientSeek/_ClientRead
+     * interfaces in this ORL version.
+     */
+    old_pos = _ClientSeek( coff_file_hnd, 0, SEEK_CUR );
+    if( old_pos == (orl_file_offset)-1 ) {
+        return( ORL_ERROR );
+    }
+
+    new_pos = _ClientSeek( coff_file_hnd, s_hdr->reloc_ptr, SEEK_SET );
+    if( new_pos == (orl_file_offset)-1 ) {
+        return( ORL_ERROR );
+    }
+
+    read_result = _ClientRead( coff_file_hnd, sizeof( overflow_reloc ) );
+    if(read_result) {
+        memcpy(&overflow_reloc, read_result, sizeof( overflow_reloc ));
+    }
+
+    if( _ClientSeek( coff_file_hnd, old_pos, SEEK_SET ) == (orl_file_offset)-1 ) {
+        return( ORL_ERROR );
+    }
+
+    if( read_result == NULL ) {
+        return( ORL_ERROR );
+    }
+
+    /*
+     * The synthetic record is not an actual relocation.
+     */
+    if( overflow_reloc.sym_tab_index != 0 || overflow_reloc.type != 0 ) {
+        return( ORL_ERROR );
+    }
+
+    /*
+     * Its offset/VirtualAddress field contains the number of table
+     * entries including the synthetic record.
+     */
+    if( overflow_reloc.offset == 0 ) {
+        return( ORL_ERROR );
+    }
+
+    reloc_count = overflow_reloc.offset - 1;
+    /* skip the synthetic record */
+    *reloc_offset = s_hdr->reloc_ptr + sizeof( coff_reloc );
+
+    /* Avoid doing the multiplication in a 16-bit type. */
+    *reloc_size = (orl_sec_size)reloc_count * (orl_sec_size)sizeof( coff_reloc );
+
+    DEBUG((DBG_OLD, "get_coff_reloc_section_info: count=%h size=%h offset=%h", reloc_count, *reloc_size, *reloc_offset ));
+    return( ORL_OKAY );
+}
+
+
 static orl_return load_coff_sec_handles( coff_file_handle coff_file_hnd,
                                          coff_file_header * f_hdr )
 /**********************************************************************/
@@ -313,11 +396,26 @@ static orl_return load_coff_sec_handles( coff_file_handle coff_file_hnd,
         determine_section_specs( coff_sec_hnd, s_hdr );
         coff_sec_hnd->contents = NULL;
         coff_sec_hnd->assoc.normal.reloc_sec = NULL;
-        reloc_sec_offset[loop] = s_hdr->reloc_ptr;
-        if( s_hdr->num_relocs > 0 ) {
+        /* jwlink: if value is 0xffff and bit IMAGE_SCN_LNK_NRELOC_OVFL is set in section flags,
+         * then the real number of relocs is in the first relocation entry!
+         */
+        if( s_hdr->num_relocs == 0xffff && (s_hdr->flags & IMAGE_SCN_LNK_NRELOC_OVFL )) {
+            orl_return ret;
+            ret = get_coff_reloc_section_info( coff_file_hnd, s_hdr, &reloc_sec_offset[loop], &reloc_sec_size[loop] );
+            if( ret != ORL_OKAY ) {
+                free_coff_sec_handles( coff_file_hnd, loop + 1 );
+                _ClientFree( coff_file_hnd, reloc_sec_offset );
+                _ClientFree( coff_file_hnd, reloc_sec_size );
+                return( ret );
+            }
+        } else {
+            reloc_sec_offset[loop] = s_hdr->reloc_ptr;
+            reloc_sec_size[loop] = s_hdr->num_relocs * sizeof( coff_reloc );
+        }
+
+        if( reloc_sec_size[loop] > 0 ) {
             num_reloc_secs++;
         }
-        reloc_sec_size[loop] = s_hdr->num_relocs * sizeof( coff_reloc );
         s_hdr++;
     }
     /* There are num_reloc_secs + 2 additional section handles to create
@@ -348,7 +446,7 @@ static orl_return load_coff_sec_handles( coff_file_handle coff_file_hnd,
             coff_reloc_sec_hnd->name = SectionNames[0];     // ".rel"
             coff_reloc_sec_hnd->name_alloced = COFF_FALSE;
             coff_reloc_sec_hnd->relocs_done = COFF_FALSE;
-            coff_reloc_sec_hnd->size = reloc_sec_size[loop];
+            coff_reloc_sec_hnd->size = reloc_sec_size[loop]; /* jwlink: size may be wrong if reloc overflow */
             coff_reloc_sec_hnd->base = 0;
             coff_reloc_sec_hnd->offset = reloc_sec_offset[loop];
             coff_reloc_sec_hnd->type = ORL_SEC_TYPE_RELOCS;
@@ -506,7 +604,7 @@ orl_return CoffLoadFileStructure( coff_file_handle coff_file_hnd )
     buf_size = 0;
     for( loop=0; loop < coff_file_hnd->num_sections; loop++ ) {
         coff_sec_hnd = coff_file_hnd->coff_sec_hnd[loop];
-        DEBUG((DBG_OLD, "CoffLoadFileStructure(): coff_sec_hnd[%d] offset=%h, size=%d", loop, coff_sec_hnd->offset, coff_sec_hnd->size ));
+        DEBUG((DBG_OLD, "CoffLoadFileStructure(): coff_sec_hnd[%d] offset=%h, size=0x%h", loop, coff_sec_hnd->offset, coff_sec_hnd->size ));
         if( (coff_sec_hnd->offset + coff_sec_hnd->size) > buf_size &&
                 !(coff_sec_hnd->flags & ORL_SEC_FLAG_UNINITIALIZED_DATA) ) {
             buf_size = coff_sec_hnd->offset + coff_sec_hnd->size;
@@ -562,7 +660,7 @@ orl_return CoffLoadFileStructure( coff_file_handle coff_file_hnd )
             coff_sec_hnd->contents = coff_file_hnd->rest_of_file_buffer +
                 coff_sec_hnd->offset - coff_file_hnd->initial_size;
         }
-        DEBUG((DBG_OLD, "CoffLoadFileStructure(): section=%s size=%d contents=0x%h", coff_sec_hnd->name, coff_sec_hnd->size, coff_sec_hnd->contents ));
+        DEBUG((DBG_OLD, "CoffLoadFileStructure(): section=%s size=0x%h contents=0x%h", coff_sec_hnd->name, coff_sec_hnd->size, coff_sec_hnd->contents ));
     }
     if( last_sec_hnd != coff_file_hnd->string_table ) {
         memcpy( &(coff_file_hnd->string_table->size),

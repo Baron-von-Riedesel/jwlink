@@ -157,7 +157,7 @@ typedef enum {
     ORL_SEC_FLAG_EXECUTE_PERMISSION     = 0x1000, // section can be executed as code
     ORL_SEC_FLAG_READ_PERMISSION        = 0x2000, // section can be read
     ORL_SEC_FLAG_WRITE_PERMISSION       = 0x4000, // section can be written to
-    ORL_SEC_FLAG_USE_32                 = 0x8000  // omf section's use-32 bit
+    ORL_SEC_FLAG_USE_32                 = 0x8000, // omf section's use-32 bit
 } orl_sec_flags;
 
 typedef enum {
