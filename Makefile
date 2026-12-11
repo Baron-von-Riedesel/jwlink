@@ -1,20 +1,37 @@
 
-# Makefile to create JWlink.exe (Win32) and JWLinkd.exe (DOS)
+# Makefile to create JWlink.exe (Win32) and JWLinkd.exe (DOS).
+# This makefile generally uses binaries of OW's binnt subdir!
 #
 # Note: the debug version has 2 additional commands
 # - XDBG=n - debug log ( usually n is 2 )
 # - INTDBG - dump symbol table
 
-# the path of the Open Watcom root directory
+# The path of the Open Watcom root directory
 !ifndef WATCOM
 WATCOM=\watcom
 !endif
 
-# set to 1 if the DOS version is to be built!
+# As default, jwlink is used as linker -
+# run "wmake wlink=1" if OW's wlink is to be used instead
+!ifndef WLINK
+WLINK=0
+!endif
+
+# Run "wmake dos=1" if the DOS version is to be built.
+!ifndef DOS
 DOS=0
-# set path of HX if DOS=1.
-# The HXDEV package must be installed.
+!endif
+
+# Set path of HX if DOS=1. The HXDEV package must be installed.
+!if $(DOS)
 HXDIR=\hx
+!endif
+
+!if $(WLINK)
+LINK=$(WATCOM)\binnt\wlink
+!else
+LINK=jwlink
+!endif
 
 !ifndef DEBUG
 DEBUG=0
@@ -192,7 +209,7 @@ $(outd_wres):
 	@if not exist $(outd_wres) mkdir $(outd_wres)
 
 $(OUTD)/JWlink.exe : $(comp_objs_exe) $(xlibs)
-	@jwlink $(lflagsd) format windows pe runtime console $(extra_l_flags) @<<
+	@$(LINK) $(lflagsd) format windows pe runtime console $(extra_l_flags) @<<
 libpath $(WATCOM)\lib386\nt;$(WATCOM)\lib386
 file { $(common_objs) }
 name $@
@@ -206,7 +223,7 @@ segment CONST2 readonly
 <<
 
 $(OUTD)/JWlinkd.exe : $(comp_objs_exe) $(xlibs)
-	@jwlink $(lflagsd) format windows pe hx runtime console $(extra_l_flags) @<<
+	@$(LINK) $(lflagsd) format windows pe hx runtime console $(extra_l_flags) @<<
 Libpath $(WATCOM)\lib386\nt;$(WATCOM)\lib386
 Libpath $(HXDIR)\Lib
 file { $(common_objs) }
