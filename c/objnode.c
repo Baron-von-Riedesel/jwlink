@@ -58,6 +58,7 @@ typedef struct nodearray {
     unsigned    num;            // number of nodes inserted
     unsigned    elsize;         // size of individual element in array.
     unsigned    arraymax;       // the number of node arrays allocated - 1
+    unsigned    allocated;      // jwlink: for ExtNodes
     char *      array[MAX_NUM_NODES];   // the array.
 } nodearray;
 
@@ -88,6 +89,7 @@ void InitNodes( void )
     GrpNodes = MakeArray( sizeof( grpnode ) );
     SegNodes = MakeArray( sizeof( segnode ) );
     ExtNodes = MakeArray( sizeof( extnode ) );
+    ExtNodes->allocated = MAX_NUM_NODES; /* jwlink */
     NameNodes = MakeArray( sizeof( list_of_names * ) );
 }
 
@@ -117,7 +119,7 @@ void * FindNode( nodearray *list, unsigned index )
     index--;            // index is base 1
 //#ifdef _INT_DEBUG
     if ( index > list->num ) {
-		LnkMsg( ERR+MSG_INVALID_INDEX_IN_RELOC, "d", index+1 );
+        LnkMsg( ERR+MSG_INVALID_INDEX_IN_RELOC, "d", index+1 );
         DEBUG(( DBG_OLD, "objnode.FindNode(): index %d exceeds max index %d\n", index, list->num ));
         return( NULL );
     }
@@ -133,26 +135,51 @@ unsigned GetNumNodes( nodearray *list )
     return list->num;
 }
 
-static void AllocNewArray( nodearray *list )
-/******************************************/
+/* add a new array of 256 "nodes"
+ * jwlink: for ExtNodes, add 128 new arrays if exhausted
+ *         in this case, argument list may change!
+ */
+
+static nodearray *AllocNewArray( nodearray *list )
+/************************************************/
 {
     unsigned    size;
 
+
     list->arraymax++;
+    /* jwlink: ExtNodes with dynamic size */
+    if ( list->arraymax == list->allocated ) {
+        if ( list == ExtNodes ) {
+            nodearray *newext;
+            //printf("AllocNewArray(%x), arraymax=%u\n", list, list->arraymax );
+            //_asm int 3;
+            _ChkAlloc( newext, sizeof( nodearray ) + list->allocated * sizeof( char * ) );
+            memcpy( newext, ExtNodes, sizeof( nodearray ) + (list->allocated - MAX_NUM_NODES ) * sizeof( char * ) );
+            list = newext;
+            _LnkFree( ExtNodes );
+            ExtNodes = newext;
+            list->allocated += MAX_NUM_NODES;
+        } else {
+            LnkMsg( FTL + MSG_NO_DYN_MEM, NULL );
+        }
+    }
     size = list->elsize * NODE_ARRAY_SIZE;
     _ChkAlloc( list->array[list->arraymax], size );
     memset( list->array[list->arraymax], 0, size );
+    return( list );
 }
 
 void * AllocNode( nodearray * list )
 /*****************************************/
 {
     if( ARRAY_NUM(list->num) > list->arraymax ) {
-        AllocNewArray( list );
+        list = AllocNewArray( list );
     }
     list->num++;
     return FindNode( list, list->num );
 }
+
+/* called by objorl.c for SegNodes */
 
 void * AllocNodeIdx( nodearray *list, unsigned index )
 /***********************************************************/
@@ -160,7 +187,7 @@ void * AllocNodeIdx( nodearray *list, unsigned index )
     if( list->num < index ) {
         list->num = index;
         while( ARRAY_NUM(index - 1) > list->arraymax ) {
-            AllocNewArray( list );
+            list = AllocNewArray( list );
         }
     }
     return FindNode( list, index );

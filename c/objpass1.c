@@ -821,6 +821,7 @@ void DefineSymbol( symbol *sym, segnode *seg, offset off,
         frame = 0;
     }
     DEBUG((DBG_OLD,"DefineSymbol(%s) enter", sym->name ));
+
     name_len = strlen( sym->name );
     if( sym->addr.seg != UNDEFINED && !IS_SYM_COMMUNAL(sym) ) {
         DEBUG((DBG_OLD,"DefineSymbol(%s) seg defined, not communal", sym->name ));

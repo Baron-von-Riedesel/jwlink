@@ -1,6 +1,7 @@
 
-# Makefile to create JWlink.exe (Win32) and JWLinkd.exe (DOS).
-# This makefile generally uses binaries of OW's binnt subdir!
+# Makefile to create JWlink.exe (Win32) and optionally JWLinkd.exe (DOS).
+#
+# The binaries of OW's binnt subdir are generally used here!
 #
 # Note: the debug version has 2 additional commands
 # - XDBG=n - debug log ( usually n is 2 )
@@ -18,6 +19,9 @@ WLINK=0
 !endif
 
 # Run "wmake dos=1" if the DOS version is to be built.
+# This variant links HX's Win32 emulation statically into the binary.
+# Compared to the "normal" DOS-extended binary created by OWDOS32.mak
+# it has the advantage that memory management is a lot faster.
 !ifndef DOS
 DOS=0
 !endif
@@ -37,11 +41,20 @@ LINK=jwlink
 DEBUG=0
 !endif
 
+!ifndef trmem
+trmem=0
+!endif
+
+!if $(trmem)
+trmem_obj=$(OUTD)\trmem.obj
+trmem_dir=trmem
+trmem_cflags=-s -of
+trmem_cover_cflags=-s -of -DTRMEM -I$(trmem_dir)
+!endif
+
 !if $(DEBUG)
-jwlink_trmem = 0
 outd_suffix=D
 !else
-jwlink_trmem = 0
 outd_suffix=R
 !endif
 
@@ -63,10 +76,6 @@ dos_target = $(OUTD)/JWlinkd.exe
 #
 common_objs = &
 !include owmod.inc
-
-!ifeq jwlink_trmem 1
-common_objs += $(OUTD)/$(trmem_objs)
-!endif
 
 common_objs += $(OUTD)/demangle.obj
 common_objs += $(OUTD)/exerespe.obj  $(OUTD)/sharedio.obj  $(OUTD)/rcstr.obj 
@@ -168,7 +177,7 @@ extra_c_flags_linkio     = -I"$(wres_dir)/h"
 extra_c_flags_objorl     = -I"orl/h"
 #extra_c_flags_orlstubs   = -I"orl/h"
 extra_c_flags_dbgdwarf   = -I"$(dwarf_dir)/h"
-!ifeq jwlink_trmem 1
+!if $(trmem)
 extra_c_flags_debug      = -DTRMEM
 !endif
 extra_c_flags_loadpe     = -DUNALIGNED=_WCUNALIGNED -I"$(wrc_dir)/h" -I"$(wres_dir)/h"
@@ -208,19 +217,25 @@ $(OUTD):
 $(outd_wres):
 	@if not exist $(outd_wres) mkdir $(outd_wres)
 
-$(OUTD)/JWlink.exe : $(comp_objs_exe) $(xlibs)
+$(OUTD)/JWlink.exe : $(comp_objs_exe) $(xlibs) $(trmem_obj)
 	@$(LINK) $(lflagsd) format windows pe runtime console $(extra_l_flags) @<<
 libpath $(WATCOM)\lib386\nt;$(WATCOM)\lib386
-file { $(common_objs) }
+file { $(common_objs) $(trmem_obj) }
 name $@
 lib { $(xlibs) }
 lib kernel32.lib, user32.lib
 op q, norelocs, map=$^*, noredefs, stack=0x100000, heapsize=0x100000 com stack=0x1000
+op statics
 !ifndef WLINK
 segment CONST readonly
 segment CONST2 readonly
 !endif
 <<
+
+!if $(trmem)
+$(trmem_obj): $(trmem_dir)\trmem.c
+	@$(CC) $(cflags) $(extra_c_flags_$[&) -fo$@ -I$(WATCOM)\H  $(trmem_dir)\trmem.c
+!endif
 
 $(OUTD)/JWlinkd.exe : $(comp_objs_exe) $(xlibs)
 	@$(LINK) $(lflagsd) format windows pe hx runtime console $(extra_l_flags) @<<
@@ -234,6 +249,7 @@ disable 1030
 lib { $(xlibs) }
 op stub=$(HXDIR)\Bin\loadpero.bin
 op q, map=$^*, noredefs, stack=0x20000, heapsize=0x100000 com stack=0x1000
+op statics
 !ifndef WLINK
 segment CONST readonly
 segment CONST2 readonly

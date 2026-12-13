@@ -16,17 +16,26 @@ WATCOM=\ow20
 DEBUG=0
 !endif
 
+!ifndef trmem
+trmem=0
+!endif
+
 !if $(DEBUG)
-jwlink_trmem = 0
 outd_suffix=D
 !else
-jwlink_trmem = 0
 outd_suffix=R
 !endif
 
 BOUT=build
 OUTD=$(BOUT)\jwlinkD$(outd_suffix)
 outd_wres = $(BOUT)\wresD$(outd_suffix)
+
+!if $(trmem)
+trmem_obj=$(OUTD)\trmem.obj
+trmem_dir=trmem
+trmem_cflags=-s -of
+trmem_cover_cflags=-s -of -DTRMEM -I$(trmem_dir)
+!endif
 
 proj_name = jwlink
 host_os  = dos
@@ -35,17 +44,11 @@ host_os  = dos
 wlink_autodepends = .AUTODEPEND
 !endif
 
-#!include trmem.mif
-
 #
 # common files
 #
 common_objs = &
 !include owmod.inc
-
-!ifeq jwlink_trmem 1
-common_objs += $(OUTD)/$(trmem_objs)
-!endif
 
 common_objs += $(OUTD)/demangle.obj
 common_objs += $(OUTD)/exerespe.obj  $(OUTD)/sharedio.obj  $(OUTD)/rcstr.obj 
@@ -133,7 +136,7 @@ extra_c_flags_linkio     = -I"$(wres_dir)/h"
 extra_c_flags_objorl     = -I"orl/h"
 #extra_c_flags_orlstubs   = -I"orl/h"
 extra_c_flags_dbgdwarf   = -I"$(dwarf_dir)/h"
-!ifeq jwlink_trmem 1
+!if $(trmem)
 extra_c_flags_debug      = -DTRMEM
 !endif
 extra_c_flags_loadpe     = -DUNALIGNED=_WCUNALIGNED -I"$(wrc_dir)/h" -I"$(wres_dir)/h"
@@ -173,7 +176,7 @@ $(OUTD):
 $(outd_wres):
 	@if not exist $(outd_wres) mkdir $(outd_wres)
 
-$(OUTD)/JWlinkD.exe : $(comp_objs_exe) $(xlibs)
+$(OUTD)/JWlinkD.exe : $(comp_objs_exe) $(xlibs) $(trmem_obj)
 	@jwlink.exe @<<
 $(lflagsd) format windows pe hx runtime console
 $(extra_l_flags)
@@ -191,6 +194,11 @@ segment CONST readonly
 segment CONST2 readonly
 !endif
 <<
+
+!if $(trmem)
+$(trmem_obj): $(trmem_dir)\trmem.c
+	@$(CC) $(cflags) $(extra_c_flags_$[&) -fo$@ -I$(WATCOM)\H  $(trmem_dir)\trmem.c
+!endif
 
 $(orl_lib): $(orl_objs)
 	@$(WATCOM)\binnt\wlib -q -n $(orl_lib) @<<

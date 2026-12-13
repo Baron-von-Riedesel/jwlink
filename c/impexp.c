@@ -121,6 +121,7 @@ void AddToExportList( entry_export *exp )
     size_t              len;
     size_t              currlen;
 
+    DEBUG(( DBG_OLD, "AddToExportList: name=%s info=%h", exp->name, exp->sym->info ));
     place = NULL;
     owner = &FmtData.u.os2.exports;
     len = strlen( exp->name );

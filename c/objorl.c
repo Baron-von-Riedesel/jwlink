@@ -843,7 +843,7 @@ static orl_return DoReloc( orl_reloc *reloc )
     bool        skip;
     bool        istoc;
 
-	DEBUG((DBG_OLD, "objorl.DoReloc(type=%d): enter", reloc->type ));
+    DEBUG((DBG_OLD, "objorl.DoReloc(type=%d): enter", reloc->type ));
     skip = FALSE;
     istoc = FALSE;
     type = 0;
